@@ -3,6 +3,7 @@ import { supabase } from '../../supabaseClient';
 import { Users, Plus, Phone, Mail, MapPin, DollarSign, AlertTriangle, FileText, CheckCircle, Search, Trash2, Edit2, Download } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { jsPDF } from 'jspdf';
+import { savePdf } from '../../utils/pdfHelper';
 import { format } from 'date-fns';
 
 export default function ClientsModule({ session, theme, companyId }) {
@@ -293,7 +294,7 @@ export default function ClientsModule({ session, theme, companyId }) {
       }
     });
 
-    doc.save(`Releve_${client.nom.replace(/\s+/g, '_')}.pdf`);
+    savePdf(doc, `Releve_${client.nom.replace(/\s+/g, '_')}.pdf`);
   };
 
   return (

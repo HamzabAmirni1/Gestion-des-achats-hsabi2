@@ -3,6 +3,7 @@ import { supabase } from '../../supabaseClient';
 import { ShoppingCart, Plus, Search, Filter, Printer, FileText, CheckCircle, Trash2, DollarSign, AlertTriangle, Download, X } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { jsPDF } from 'jspdf';
+import { savePdf } from '../../utils/pdfHelper';
 import { format } from 'date-fns';
 
 export default function VentesModule({ session, theme, companyId }) {
@@ -284,7 +285,7 @@ export default function VentesModule({ session, theme, companyId }) {
       doc.text('Signature & Cachet Client', W - 65, y + 26);
     }
 
-    doc.save(`${isBL ? 'Bon_Livraison' : 'Facture'}_${(v.client_nom || 'Client').replace(/\s+/g, '_')}.pdf`);
+    savePdf(doc, `${isBL ? 'Bon_Livraison' : 'Facture'}_${(v.client_nom || 'Client').replace(/\s+/g, '_')}.pdf`);
   };
 
   return (

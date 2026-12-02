@@ -16,6 +16,7 @@ import { Browser } from '@capacitor/browser';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import * as htmlToImage from 'html-to-image';
 import { jsPDF } from 'jspdf';
+import { savePdf } from './utils/pdfHelper';
 import Swal from 'sweetalert2';
 
 // ── NOUVEAUX MODULES ERP ──────────────────────────────────────────
@@ -763,7 +764,7 @@ export default function App() {
       doc.setFontSize(7); doc.setTextColor(100, 116, 139);
       doc.text('BRASTI Production & Vente - Rapport officiel', W / 2, 292, { align: 'center' });
 
-      doc.save(`Rapport_Brasti_${format(new Date(), 'yyyy-MM-dd')}.pdf`);
+      savePdf(doc, `Rapport_Brasti_${format(new Date(), 'yyyy-MM-dd')}.pdf`);
     };
 
     try {
@@ -837,7 +838,7 @@ export default function App() {
       doc.setFontSize(12);
       doc.text(`${(v.prix * v.quantite).toFixed(2)} DA`, pageW - 55, 124, { align: 'center' });
 
-      doc.save(`Facture_${v.client_nom || 'Client'}_${invoiceNum}.pdf`);
+      savePdf(doc, `Facture_${v.client_nom || 'Client'}_${invoiceNum}.pdf`);
     };
 
     try {
