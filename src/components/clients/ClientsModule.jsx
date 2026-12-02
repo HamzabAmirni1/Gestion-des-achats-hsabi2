@@ -3,7 +3,7 @@ import { supabase } from '../../supabaseClient';
 import { Users, Plus, Phone, Mail, MapPin, DollarSign, AlertTriangle, FileText, CheckCircle, Search, Trash2, Edit2, Download } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { jsPDF } from 'jspdf';
-import { savePdf } from '../../utils/pdfHelper';
+import { savePdf, loadLogoDataUrl, drawBrastiHeader } from '../../utils/pdfHelper';
 import { format } from 'date-fns';
 
 export default function ClientsModule({ session, theme, companyId }) {
@@ -220,47 +220,45 @@ export default function ClientsModule({ session, theme, companyId }) {
     }
   };
 
-  const generateClientStatement = (client) => {
+  const generateClientStatement = async (client) => {
     const doc = new jsPDF();
     const W = doc.internal.pageSize.getWidth();
     const cKey = client.id || client.nom;
     const cStat = clientStats[cKey] || { totalAchats: 0, dettes: 0, ventes: [] };
+    const logoDataUrl = await loadLogoDataUrl();
 
-    // Header
-    doc.setFillColor(79, 70, 229);
-    doc.rect(0, 0, W, 36, 'F');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(16);
-    doc.setTextColor(255, 255, 255);
-    doc.text('RELEVE DE COMPTE CLIENT', 14, 20);
-    doc.setFontSize(9);
-    doc.setFont('helvetica', 'normal');
-    doc.text(`BRASTI - Date: ${format(new Date(), 'dd/MM/yyyy')}`, 14, 28);
+    // Header avec Logo + Nom de l'entreprise
+    drawBrastiHeader(doc, logoDataUrl, {
+      title: 'BRASTI - RELEVE DE COMPTE',
+      subtitle: 'BRASTI Platform • Production & Distribution',
+      rightText: `Date : ${format(new Date(), 'dd/MM/yyyy')}`,
+      height: 42,
+    });
 
     // Client Info Box
     doc.setFillColor(248, 250, 252);
-    doc.roundedRect(14, 44, W - 28, 28, 3, 3, 'F');
+    doc.roundedRect(14, 48, W - 28, 28, 3, 3, 'F');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(12);
     doc.setTextColor(30, 41, 59);
-    doc.text(`Client : ${client.nom}`, 20, 54);
+    doc.text(`Client : ${client.nom}`, 20, 58);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     doc.setTextColor(100, 116, 139);
-    doc.text(`Téléphone : ${client.tel || 'N/A'}  |  Adresse : ${client.adresse || 'N/A'}`, 20, 62);
+    doc.text(`Téléphone : ${client.tel || 'N/A'}  |  Adresse : ${client.adresse || 'N/A'}`, 20, 66);
 
     // Summary boxes
     doc.setFillColor(220, 252, 231);
-    doc.roundedRect(14, 78, (W - 34) / 2, 20, 2, 2, 'F');
+    doc.roundedRect(14, 82, (W - 34) / 2, 20, 2, 2, 'F');
     doc.setTextColor(21, 128, 61);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(11);
-    doc.text(`Total Ventes: ${cStat.totalAchats.toFixed(2)} DA`, 20, 91);
+    doc.text(`Total Ventes: ${cStat.totalAchats.toFixed(2)} DA`, 20, 95);
 
     doc.setFillColor(254, 226, 226);
-    doc.roundedRect(14 + (W - 34) / 2 + 6, 78, (W - 34) / 2, 20, 2, 2, 'F');
+    doc.roundedRect(14 + (W - 34) / 2 + 6, 82, (W - 34) / 2, 20, 2, 2, 'F');
     doc.setTextColor(185, 28, 28);
-    doc.text(`Total Dettes: ${cStat.dettes.toFixed(2)} DA`, 20 + (W - 34) / 2 + 6, 91);
+    doc.text(`Total Dettes: ${cStat.dettes.toFixed(2)} DA`, 20 + (W - 34) / 2 + 6, 95);
 
     // Table header
     let y = 110;

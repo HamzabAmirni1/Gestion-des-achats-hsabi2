@@ -3,7 +3,7 @@ import { supabase } from '../../supabaseClient';
 import { ShoppingCart, Plus, Search, Filter, Printer, FileText, CheckCircle, Trash2, DollarSign, AlertTriangle, Download, X } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { jsPDF } from 'jspdf';
-import { savePdf } from '../../utils/pdfHelper';
+import { savePdf, loadLogoDataUrl, drawBrastiHeader } from '../../utils/pdfHelper';
 import { format } from 'date-fns';
 
 export default function VentesModule({ session, theme, companyId }) {
@@ -197,24 +197,20 @@ export default function VentesModule({ session, theme, companyId }) {
     }
   };
 
-  const generatePDFDoc = (v, docType = 'facture') => {
+  const generatePDFDoc = async (v, docType = 'facture') => {
     const doc = new jsPDF();
     const W = doc.internal.pageSize.getWidth();
     const isBL = docType === 'bon_livraison';
     const total = v.total_prix || (v.prix * v.quantite);
+    const logoDataUrl = await loadLogoDataUrl();
 
-    // Banner
-    doc.setFillColor(79, 70, 229);
-    doc.rect(0, 0, W, 42, 'F');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(18);
-    doc.setTextColor(255, 255, 255);
-    doc.text(isBL ? 'BON DE LIVRAISON' : 'FACTURE DE VENTE', 14, 22);
-
-    doc.setFontSize(10);
-    doc.setFont('helvetica', 'normal');
-    doc.text(`BRASTI Production & Distribution`, 14, 30);
-    doc.text(`Date : ${v.date || format(new Date(), 'yyyy-MM-dd')}`, W - 14, 30, { align: 'right' });
+    // Banner avec Logo + Nom de l'entreprise
+    drawBrastiHeader(doc, logoDataUrl, {
+      title: isBL ? 'BRASTI - BON DE LIVRAISON' : 'BRASTI - FACTURE DE VENTE',
+      subtitle: 'BRASTI Production & Distribution',
+      rightText: `Date : ${v.date || format(new Date(), 'yyyy-MM-dd')}`,
+      height: 42,
+    });
 
     // Client details
     doc.setFillColor(248, 250, 252);
