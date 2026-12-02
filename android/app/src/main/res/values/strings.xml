@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Brasti</string>
+    <string name="title_activity_main">Brasti</string>
+    <string name="package_name">com.brasti.gestion</string>
+    <string name="custom_url_scheme">com.brasti.gestion</string>
+</resources>
