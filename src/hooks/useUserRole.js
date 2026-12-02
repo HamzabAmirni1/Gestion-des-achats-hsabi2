@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase, safeUpsertProfile } from '../supabaseClient';
+import { saveOfflineProfile, getOfflineProfile } from '../services/offlineSync';
 
 /**
  * useUserRole — determines user role, active status, and full profile data.
@@ -76,9 +77,19 @@ export function useUserRole(session) {
           director_name: effectiveDirectorName,
           avatar_url: dbProfile.avatar_url || meta.avatar_url || localAvatar || ''
         };
+        saveOfflineProfile(user.id, mergedProfile);
         setProfile(mergedProfile);
         setRole(dbProfile.role || metaRole || 'worker');
         setIsActive(dbProfile.is_active !== false);
+        return;
+      }
+
+      // 1b. Fallback hors-ligne si le profil a déjà été sauvegardé localement
+      const cachedProf = getOfflineProfile(user.id);
+      if (cachedProf) {
+        setProfile(cachedProf);
+        setRole(cachedProf.role || metaRole || 'worker');
+        setIsActive(cachedProf.is_active !== false);
         return;
       }
 

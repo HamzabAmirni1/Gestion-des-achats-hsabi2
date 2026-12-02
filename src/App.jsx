@@ -8,7 +8,8 @@ import {
 import { format } from 'date-fns';
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend, Filler } from 'chart.js';
 import { Line } from 'react-chartjs-2';
-import { supabase, pingSupabase, safeUpsertProfile } from './supabaseClient';
+import { supabase, pingSupabase, safeUpsertProfile, triggerOfflineSync } from './supabaseClient';
+import { saveOfflineSession, getOfflineSession, clearOfflineAuth, getPendingCount } from './services/offlineSync';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
@@ -176,8 +177,10 @@ export default function App() {
 
   const handleSignOut = async () => {
     localStorage.removeItem('brasti-tab');
+    clearOfflineAuth();
     setActiveTab('dashboard');
-    await supabase.auth.signOut();
+    setSession(null);
+    try { await supabase.auth.signOut(); } catch {}
   };
 
   /* ── Photo de Profil (Avatar) ── */
@@ -380,10 +383,79 @@ export default function App() {
     client_nom: '', client_tel: '', est_paye: true
   });
 
+  /* ── Offline & Auto-Sync State ──────────── */
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  const [pendingSyncCount, setPendingSyncCount] = useState(() => getPendingCount());
+  const [isSyncingNow, setIsSyncingNow] = useState(false);
+
+  useEffect(() => {
+    const onOnline = () => {
+      setIsOnline(true);
+      triggerOfflineSync();
+    };
+    const onOffline = () => setIsOnline(false);
+    const onQueueChange = (e) => setPendingSyncCount(e.detail?.count ?? getPendingCount());
+    const onSyncStart = () => setIsSyncingNow(true);
+    const onSyncComplete = (e) => {
+      setIsSyncingNow(false);
+      setPendingSyncCount(e.detail?.remaining ?? getPendingCount());
+      if (e.detail?.synced > 0) {
+        fetchData();
+        Swal.fire({
+          toast: true,
+          position: 'top-end',
+          icon: 'success',
+          title: `✅ ${e.detail.synced} opération(s) synchronisée(s) avec Supabase`,
+          showConfirmButton: false,
+          timer: 3000,
+        });
+      }
+    };
+
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('brasti-sync-change', onQueueChange);
+    window.addEventListener('brasti-sync-start', onSyncStart);
+    window.addEventListener('brasti-sync-complete', onSyncComplete);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('brasti-sync-change', onQueueChange);
+      window.removeEventListener('brasti-sync-start', onSyncStart);
+      window.removeEventListener('brasti-sync-complete', onSyncComplete);
+    };
+  }, []);
+
   /* ── Auth ───────────────────────────────── */
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    supabase.auth.getSession().then(({ data: { session: s } }) => {
+      if (s) {
+        saveOfflineSession(s);
+        setSession(s);
+      } else if (!navigator.onLine) {
+        const cached = getOfflineSession();
+        if (cached) setSession(cached);
+      } else {
+        setSession(null);
+      }
+    }).catch(() => {
+      const cached = getOfflineSession();
+      if (cached) setSession(cached);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
+      if (s) {
+        saveOfflineSession(s);
+        setSession(s);
+      } else if (event === 'SIGNED_OUT') {
+        setSession(null);
+      } else if (!navigator.onLine) {
+        const cached = getOfflineSession();
+        if (cached) setSession(cached);
+      } else {
+        setSession(null);
+      }
+    });
     return () => subscription.unsubscribe();
   }, []);
 
@@ -452,6 +524,7 @@ export default function App() {
   /* ── is_active check: sign out if account disabled ────────────── */
   useEffect(() => {
     if (!session || roleLoading || userRole === null) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
     const checkActive = async () => {
       const { data } = await supabase
         .from('profiles')
@@ -1743,6 +1816,51 @@ RÈGLE D'OR DE LA LANGUE (TRÈS IMPORTANT) :
           </div>
         </div>
       </header>
+
+      {/* Offline / Sync Queue Banner */}
+      {(!isOnline || pendingSyncCount > 0) && (
+        <div style={{
+          margin: '0 0 14px',
+          background: !isOnline ? 'linear-gradient(135deg, #f59e0b, #d97706)' : 'linear-gradient(135deg, #0ea5e9, #2563eb)',
+          borderRadius: 14,
+          padding: '10px 14px',
+          color: 'white',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 10,
+          boxShadow: '0 4px 14px rgba(0,0,0,0.12)',
+          flexWrap: 'wrap'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', fontWeight: 700 }}>
+            <span>{!isOnline ? '📴' : '🔄'}</span>
+            <span>
+              {!isOnline
+                ? `Mode Hors-Ligne : vos ajouts sont enregistrés localement${pendingSyncCount > 0 ? ` (${pendingSyncCount} en attente)` : ''}`
+                : isSyncingNow
+                  ? `Synchronisation en cours (${pendingSyncCount} restant(s))...`
+                  : `${pendingSyncCount} opération(s) locale(s) prête(s) à être envoyée(s)`}
+            </span>
+          </div>
+          {isOnline && pendingSyncCount > 0 && !isSyncingNow && (
+            <button
+              onClick={() => triggerOfflineSync()}
+              style={{
+                background: 'rgba(255,255,255,0.22)',
+                color: 'white',
+                border: '1px solid rgba(255,255,255,0.4)',
+                borderRadius: 8,
+                padding: '5px 12px',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                cursor: 'pointer'
+              }}
+            >
+              Synchroniser
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Database Error Banner */}
       {dbError && (

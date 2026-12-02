@@ -1,9 +1,30 @@
 import { createClient } from '@supabase/supabase-js'
+import { createOfflineAwareSupabase, syncPendingOperations } from './services/offlineSync'
 
 export const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://vgqrasazquaoqskrsryv.supabase.co'
 export const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_ug91i0ItCpe0ord5YKAaAg_wY4dMrQM'
 
-export const supabase = createClient(supabaseUrl, supabaseKey)
+const rawSupabase = createClient(supabaseUrl, supabaseKey, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+  },
+})
+
+export const supabase = createOfflineAwareSupabase(rawSupabase)
+export const triggerOfflineSync = () => syncPendingOperations(rawSupabase)
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    syncPendingOperations(rawSupabase)
+  })
+  setInterval(() => {
+    if (navigator.onLine) {
+      syncPendingOperations(rawSupabase)
+    }
+  }, 30000)
+}
 
 // Ping function to verify database connectivity and keep project active
 export async function pingSupabase() {
